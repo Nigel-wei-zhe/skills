@@ -8,6 +8,12 @@
       "description": "給一個網址、名詞或主題，以費曼學習法撰寫深入淺出的 blog 文章",
       "category": "content",
       "path": "skills/content/feynman-blog"
+    },
+    {
+      "name": "dispatch",
+      "description": "開工前決定開發模式（直接做 / 子代理 / herdr / 背景批次 / workflow），再依難度跨廠商（Claude、Codex、agy）挑模型",
+      "category": "experimental",
+      "path": "skills/experimental/dispatch"
     }
   ]
 }

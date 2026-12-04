@@ -7,6 +7,7 @@
 >
 > - Codex、agy 兩欄：跑 `python3 evals/ask/refresh.py` 請它們自己重答（題目在 `evals/ask/`，每次的答案存在 `evals/ask/answers/`，拿來跟上一次比），不要自己推
 > - Claude：子代理用別名 `haiku` / `sonnet` / `opus` / `fable`，自動指向最新版
+> - 啟動指令有改，或某家 CLI 改版：跑 `python3 evals/live_check.py`（實機冒煙測試，直接拿下面程式碼區塊裡的指令去跑）
 > - 改完把上面兩行的日期與版本更新，再跑 `python3 evals/static_check.py`（拿這台機器的 `codex`、`agy`、`claude`、`hc` 對照表裡的模型名稱與參數；清單多了沒提過的模型、CLI 版本變了、超過 30 天沒核對會提醒）
 
 ## 等級 × 廠商
@@ -88,6 +89,7 @@ hc kill <名字>; hc rm <名字>      # 驗收完收掉
 ### 背景非互動
 
 ```bash
+# 專案不是 git repo 時，codex exec 要加 --skip-git-repo-check，不然直接拒絕
 codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium "任務"
 agy -p "任務" --model gemini-4-hydrogen-low --mode accept-edits
 claude -p "任務" --model sonnet

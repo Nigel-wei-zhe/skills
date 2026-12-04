@@ -109,7 +109,7 @@ user-invocable: true
 檢視的步驟：
 
 1. `python3 evals/ask/refresh.py` 請 Codex 與 agy 自己重答「不同情境選哪個模型」（各花一次額度，先跟使用者說一聲；加 `--dry` 只看題目）。拿新答案跟 `evals/ask/answers/` 的上一份比，改 [models.md](models.md)。這兩家的對應一律用它們自己的答案，不要自己推。
-2. 版本變了的那一家，把「已知坑」和「派工共通規則」裡標了它名字的條目實際重試一次：還在就把日期改成今天，已經修好就刪掉那條和為它繞的路。條目結尾的〔廠商・日期〕是上次確認的日期。
+2. 跑 `python3 evals/live_check.py --pits`（實機冒煙測試：照 [models.md](models.md) 的啟動指令真的把三家開起來，各給一句話的小任務，確認開得起來、等得到、讀得到、收得乾淨；`--pits` 另外重試已知坑。要在 Herdr 的終端機裡跑，每家花一次很小的額度）。出現 NEED 是停在信任或權限提示，請使用者去按，不要代按。它沒涵蓋到的已知坑，版本變了的那一家要手動重試：還在就把日期改成今天，已經修好就刪掉那條和為它繞的路。條目結尾的〔廠商・日期〕是上次確認的日期。
 3. 更新 [models.md](models.md) 檔頭的日期與版本，`evals/*/graders/` 裡寫到的模型名稱一起改，再跑 `python3 evals/static_check.py`。
 
 修改要改在這份 skill 的來源 repo，安裝後的副本下次更新會被蓋掉；改完告訴使用者，由他決定什麼時候 commit 與更新。
@@ -123,10 +123,12 @@ user-invocable: true
 - **Codex 沙箱**：不能開瀏覽器；需要寫入額外目錄時加 `-s workspace-write --add-dir <dir>` 〔codex・2026-10-19〕
 - **`spawn_failed … No such file or directory`**：hc 開程式用的是登入環境的 PATH，不讀 `.zshrc`。只在 `.zshrc` 載入的東西（例如 nvm 裝的 `codex`、新版 `node`）它看不到，agent 開不起來，或 hook 被舊版 node 執行而失敗。先用 `hc exec 'which codex; node -v'` 確認；正解是把那段載入搬進 `~/.zprofile`，再請使用者在 Herdr 以外的終端機跑 `hc server restart --fresh`。不要在啟動指令前面加 `env PATH=…` 硬帶，那只是蓋住問題 〔hc・2026-12-04〕
 - **hc 開 agent**：一律加 `--bg --name <名字> --cwd <專案>`（不加 `--bg` 它的整個畫面會灌進你的輸出）；第一個任務直接寫在 `hc run` 那一行，agent 還在開機時用 `hc send` 送的訊息可能掉。沒帶任務就先 `hc wait <t>` 再 `hc send` 〔hc・2026-12-04〕
+- **`hc wait` 第一次回來可能是開機的閒置**：任務寫在啟動那一行時，agent 剛開起來會先回報一次 `idle`、`turn` 還是 0，這時 `hc wait` 就回來了，但它還沒開始做。看 `hc wait` 回傳的 `status` 與 `turn`：`idle` 且 `turn` 為 0 就再 wait 一次，等到 `done`（或 `blocked`、`error`）才 `hc read` 〔codex、hc・2026-12-04〕
 - **信任提示**：Claude、Codex、agy 第一次在某個資料夾開，都會先問「是否信任這個資料夾」，狀態變 `blocked`、任務沒送出。信任與否是使用者的決定：告訴使用者是哪個終端機在等、請他去按，按完再 `hc send` 把任務送一次；不要替他按。`--cwd` 用專案資料夾，不要用暫存資料夾（每個新資料夾都會再問一次） 〔claude、codex、agy・2026-12-04〕
 - **Codex 在 hc 裡**：要加 `--no-daemon`，不然它的指令會跑在 hc 外面 〔codex、hc・2026-12-04〕
 - **`blocked` 狀態**：代表在等人按權限或回答問題 → `hc read <t>` 看畫面後問使用者，不要用 `hc send --force` 硬闖 〔hc・2026-12-04〕
 - **收尾**：結果驗收完，自己開的終端機 `hc kill <t>` 再 `hc rm <t>`；`hc ls` 會列出使用者其他終端機，不是自己開的不要動 〔hc・2026-12-04〕
 - **不要用 `herdr` CLI**：這台的 `herdr` 伺服器沒在跑（`server_not_running`），Herdr 桌面版底下是 `hc`（herdr-core）
+- **背景 Codex 在不是 git repo 的資料夾**：`codex exec` 會直接拒絕（`Not inside a trusted directory`），要加 `--skip-git-repo-check` 〔codex・2026-12-04〕
 - **背景 agy**：不要預設 `--dangerously-skip-permissions`，用 `--mode accept-edits` 〔agy・2026-10-19〕
 - **同一工作樹**：hc 開的 agent 沒有隔離，兩個 agent 不要同時改同一批檔案 〔hc・2026-12-04〕

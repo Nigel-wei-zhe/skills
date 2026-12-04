@@ -92,23 +92,41 @@ user-invocable: true
 - **轉交專案規則**：子代理從零開始，要把專案 CLAUDE.md / AGENTS.md 裡的硬性規則（文件同步、commit 規範等）寫進指令
 - **只回結論**：完成後只回傳結論、改了哪些檔案、驗證結果；長內容寫進檔案，主對話一次讀完
 - **不輪詢**：等完成通知；hc 用 `hc wait <t>`（全部幫手做完用 `hc wait --children all`），一次工具呼叫只 wait 一次，回來看結果再決定要不要再等；不要 sleep、不要一輪一輪 `hc read`
-- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑。**Codex 與 agy 例外**：Codex 的沙箱連不到 hc（`hc send` 會回 `Operation not permitted`）；agy 執行 `hc send` 前會跳權限詢問、狀態變 `blocked`，要使用者去按。這兩家都不要叫它回報，改成請它把結論寫在最後一則回覆（長內容寫進專案裡的檔案），你用 `hc wait <t>` 等它停、再 `hc read <t>` 讀結果
+- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑。**Codex 與 agy 例外**：Codex 的沙箱連不到 hc（`hc send` 會回 `Operation not permitted`）；agy 執行 `hc send` 前會跳權限詢問、狀態變 `blocked`，要使用者去按。這兩家都不要叫它回報，改成請它把結論寫在最後一則回覆（長內容寫進專案裡的檔案），你用 `hc wait <t>` 等它停、再 `hc read <t>` 讀結果 〔codex、agy、hc・2026-12-04〕
 - **驗收留在主對話**：便宜的模型動手，主對話看 diff 與測試結果
 - **一件事做完就收尾**：收掉自己開的 agent 與終端機；接下來要換不相干的主題時，建議使用者開新對話
 
 ---
 
+## 什麼時候檢視這份 skill
+
+各家的 CLI 和模型更新得很快，這份 skill 寫的是某一天、這台機器上的狀態。遇到下面任何一種情況就檢視：
+
+- **派工時撞到**：指令開不起來、參數或模型名稱被拒、行為跟「已知坑」寫的不一樣。先跑 `python3 evals/static_check.py`（在這份 skill 的資料夾裡），照結果把 skill 修好再繼續派工；不要只把當下那行指令改到能跑。
+- **`static_check.py` 出現 WARN**：模型清單多了沒提過的模型、某家 CLI 版本變了、超過 30 天沒核對。告訴使用者、建議檢視，不擋當下的工作。
+- **使用者說某家出了新模型或改版了。**
+
+檢視的步驟：
+
+1. `python3 evals/ask/refresh.py` 請 Codex 與 agy 自己重答「不同情境選哪個模型」（各花一次額度，先跟使用者說一聲；加 `--dry` 只看題目）。拿新答案跟 `evals/ask/answers/` 的上一份比，改 [models.md](models.md)。這兩家的對應一律用它們自己的答案，不要自己推。
+2. 版本變了的那一家，把「已知坑」和「派工共通規則」裡標了它名字的條目實際重試一次：還在就把日期改成今天，已經修好就刪掉那條和為它繞的路。條目結尾的〔廠商・日期〕是上次確認的日期。
+3. 更新 [models.md](models.md) 檔頭的日期與版本，`evals/*/graders/` 裡寫到的模型名稱一起改，再跑 `python3 evals/static_check.py`。
+
+修改要改在這份 skill 的來源 repo，安裝後的副本下次更新會被蓋掉；改完告訴使用者，由他決定什麼時候 commit 與更新。
+
+---
+
 ## 已知坑
 
-- **Codex 啟動**：可能卡在更新或信任提示 → `hc read <t>` 讀畫面後 `hc keys <t> esc`；hook 報 `exit 127` 不影響運作
-- **agy 啟動**：可能停在新功能說明 → `hc keys <t> esc`；執行指令前會跳權限確認，唯讀指令選「僅此一次」，不要選永久允許
-- **Codex 沙箱**：不能開瀏覽器；需要寫入額外目錄時加 `-s workspace-write --add-dir <dir>`
-- **`spawn_failed … No such file or directory`**：hc 開程式用的是登入環境的 PATH，不讀 `.zshrc`。只在 `.zshrc` 載入的東西（例如 nvm 裝的 `codex`、新版 `node`）它看不到，agent 開不起來，或 hook 被舊版 node 執行而失敗。先用 `hc exec 'which codex; node -v'` 確認；正解是把那段載入搬進 `~/.zprofile`，再請使用者在 Herdr 以外的終端機跑 `hc server restart --fresh`。不要在啟動指令前面加 `env PATH=…` 硬帶，那只是蓋住問題
-- **hc 開 agent**：一律加 `--bg --name <名字> --cwd <專案>`（不加 `--bg` 它的整個畫面會灌進你的輸出）；第一個任務直接寫在 `hc run` 那一行，agent 還在開機時用 `hc send` 送的訊息可能掉。沒帶任務就先 `hc wait <t>` 再 `hc send`
-- **信任提示**：Claude、Codex、agy 第一次在某個資料夾開，都會先問「是否信任這個資料夾」，狀態變 `blocked`、任務沒送出。信任與否是使用者的決定：告訴使用者是哪個終端機在等、請他去按，按完再 `hc send` 把任務送一次；不要替他按。`--cwd` 用專案資料夾，不要用暫存資料夾（每個新資料夾都會再問一次）
-- **Codex 在 hc 裡**：要加 `--no-daemon`，不然它的指令會跑在 hc 外面
-- **`blocked` 狀態**：代表在等人按權限或回答問題 → `hc read <t>` 看畫面後問使用者，不要用 `hc send --force` 硬闖
-- **收尾**：結果驗收完，自己開的終端機 `hc kill <t>` 再 `hc rm <t>`；`hc ls` 會列出使用者其他終端機，不是自己開的不要動
+- **Codex 啟動**：可能卡在更新或信任提示 → `hc read <t>` 讀畫面後 `hc keys <t> esc`；hook 報 `exit 127` 不影響運作 〔codex・2026-12-04〕
+- **agy 啟動**：可能停在新功能說明 → `hc keys <t> esc`；執行指令前會跳權限確認，唯讀指令選「僅此一次」，不要選永久允許 〔agy・2026-12-04〕
+- **Codex 沙箱**：不能開瀏覽器；需要寫入額外目錄時加 `-s workspace-write --add-dir <dir>` 〔codex・2026-10-19〕
+- **`spawn_failed … No such file or directory`**：hc 開程式用的是登入環境的 PATH，不讀 `.zshrc`。只在 `.zshrc` 載入的東西（例如 nvm 裝的 `codex`、新版 `node`）它看不到，agent 開不起來，或 hook 被舊版 node 執行而失敗。先用 `hc exec 'which codex; node -v'` 確認；正解是把那段載入搬進 `~/.zprofile`，再請使用者在 Herdr 以外的終端機跑 `hc server restart --fresh`。不要在啟動指令前面加 `env PATH=…` 硬帶，那只是蓋住問題 〔hc・2026-12-04〕
+- **hc 開 agent**：一律加 `--bg --name <名字> --cwd <專案>`（不加 `--bg` 它的整個畫面會灌進你的輸出）；第一個任務直接寫在 `hc run` 那一行，agent 還在開機時用 `hc send` 送的訊息可能掉。沒帶任務就先 `hc wait <t>` 再 `hc send` 〔hc・2026-12-04〕
+- **信任提示**：Claude、Codex、agy 第一次在某個資料夾開，都會先問「是否信任這個資料夾」，狀態變 `blocked`、任務沒送出。信任與否是使用者的決定：告訴使用者是哪個終端機在等、請他去按，按完再 `hc send` 把任務送一次；不要替他按。`--cwd` 用專案資料夾，不要用暫存資料夾（每個新資料夾都會再問一次） 〔claude、codex、agy・2026-12-04〕
+- **Codex 在 hc 裡**：要加 `--no-daemon`，不然它的指令會跑在 hc 外面 〔codex、hc・2026-12-04〕
+- **`blocked` 狀態**：代表在等人按權限或回答問題 → `hc read <t>` 看畫面後問使用者，不要用 `hc send --force` 硬闖 〔hc・2026-12-04〕
+- **收尾**：結果驗收完，自己開的終端機 `hc kill <t>` 再 `hc rm <t>`；`hc ls` 會列出使用者其他終端機，不是自己開的不要動 〔hc・2026-12-04〕
 - **不要用 `herdr` CLI**：這台的 `herdr` 伺服器沒在跑（`server_not_running`），Herdr 桌面版底下是 `hc`（herdr-core）
-- **背景 agy**：不要預設 `--dangerously-skip-permissions`，用 `--mode accept-edits`
-- **同一工作樹**：hc 開的 agent 沒有隔離，兩個 agent 不要同時改同一批檔案
+- **背景 agy**：不要預設 `--dangerously-skip-permissions`，用 `--mode accept-edits` 〔agy・2026-10-19〕
+- **同一工作樹**：hc 開的 agent 沒有隔離，兩個 agent 不要同時改同一批檔案 〔hc・2026-12-04〕

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """dispatch 的靜態檢查：寫法有沒有過時。在這台機器上對照實際的 CLI。
 用法：python3 evals/static_check.py [skill 資料夾]   （全過 exit 0）
-找不到某個 CLI 時，那幾項標 SKIP，不算失敗。"""
-import json, os, re, subprocess, sys
+找不到某個 CLI 時，那幾項標 SKIP，不算失敗。
+WARN 不算失敗，是「該檢視了」的提醒：清單多了沒提過的模型、CLI 版本變了、太久沒核對。
+處理方式見 SKILL.md「什麼時候檢視這份 skill」。"""
+import datetime, glob, json, os, re, subprocess, sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 skill = open(os.path.join(root, "SKILL.md"), encoding="utf-8").read()
@@ -10,8 +12,19 @@ models = open(os.path.join(root, "models.md"), encoding="utf-8").read()
 both = skill + "\n" + models
 res = []
 
+warns = []
+
 def check(name, ok, detail=""):
     res.append((name, ok, detail))
+
+def warn(name, detail=""):
+    warns.append((name, detail))
+
+def mentioned(name, text):
+    """模型名稱有沒有在 models.md 提到（含 `前綴-*` 這種寫法）。"""
+    if re.search(r"(?<![a-z0-9.\-])" + re.escape(name) + r"(?![a-z0-9\-]|\.\d)", text):
+        return True
+    return any(name.startswith(w + "-") for w in re.findall(r"([a-z0-9.\-]+)-\*", text))
 
 def out(cmd):
     try:
@@ -81,7 +94,12 @@ if os.path.exists(cache):
     live = {x.get("slug") for x in d.get("models", []) if x.get("visibility") == "list"}
     bad = [n for n in gpt if n not in live]
     check("Codex 模型都還在清單內", not bad and bool(gpt), "找不到：" + ", ".join(bad) if bad else f"{len(gpt)} 個")
+    new = sorted(n for n in live if n and not mentioned(n, models))
+    if new:
+        warn("Codex 清單有 models.md 沒提過的模型", ", ".join(new) + "（重問 Codex 後放進表，或列進「不拿來派工」）")
+    codex_live = live
 else:
+    codex_live = None
     check("Codex 模型都還在清單內", None, "沒有 models_cache.json")
 am = out(["agy", "models"])
 if am:
@@ -89,7 +107,12 @@ if am:
     full = [n for n in gem if not n.endswith("-")]
     bad = [n for n in full if n not in live]
     check("agy 模型都還在清單內", not bad and bool(full), "找不到：" + ", ".join(bad) if bad else f"{len(full)} 個")
+    new = sorted(n for n in live if not mentioned(n, models))
+    if new:
+        warn("agy 清單有 models.md 沒提過的模型", ", ".join(new) + "（重問 agy 後放進表，或列進「不拿來派工」）")
+    agy_live = live
 else:
+    agy_live = None
     check("agy 模型都還在清單內", None, "沒有 agy")
 
 # 6 參數對照各家 --help
@@ -128,7 +151,52 @@ if hh:
 else:
     check("hc run 的選項都還存在", None, "沒有 hc")
 
-# 7 登錄表（只有在 repo 裡才檢查）
+# 7 評分條件與重問腳本裡寫死的模型名稱
+def stale(text):
+    names = set(re.findall(r"`([a-z0-9.\-]+)`", text)) | set(re.findall(r'"([a-z0-9.\-]+)"', text))
+    names = {n for n in names if not n.endswith("-") and re.search(r"\d", n)}
+    bad = []
+    if codex_live is not None:
+        bad += [n for n in names if n.startswith("gpt-") and n not in codex_live]
+    if agy_live is not None:
+        bad += [n for n in names if n.startswith(("gemini-", "claude-")) and n not in agy_live]
+    return sorted(bad)
+
+if codex_live is None and agy_live is None:
+    check("評分條件裡的模型名稱都還在清單內", None, "沒有模型清單可比")
+else:
+    gr = "\n".join(open(f, encoding="utf-8").read() for f in glob.glob(os.path.join(root, "evals", "*", "graders", "*.md")))
+    bad = stale(gr)
+    check("評分條件裡的模型名稱都還在清單內", not bad, "找不到：" + ", ".join(bad) if bad else "")
+    rf = os.path.join(root, "evals", "ask", "refresh.py")
+    need = [os.path.join(root, "evals", "ask", f) for f in ("common.md", "codex.md", "agy.md")]
+    check("重問腳本與題目檔都在（evals/ask/）", os.path.exists(rf) and all(os.path.exists(f) for f in need))
+    if os.path.exists(rf):
+        bad = stale(open(rf, encoding="utf-8").read())
+        check("重問腳本指定的模型都還在清單內", not bad, "找不到：" + ", ".join(bad) if bad else "")
+    check("留有各家上一次的回答（evals/ask/answers/）", all(glob.glob(os.path.join(root, "evals", "ask", "answers", f"*-{v}.md")) for v in ("codex", "agy")))
+
+# 8 該檢視了嗎（只提醒，不算失敗）
+if m:
+    age = (datetime.date.today() - datetime.date.fromisoformat(m.group(1))).days
+    if age > 30:
+        warn("models.md 超過 30 天沒核對", f"{age} 天（上次 {m.group(1)}）")
+vl = re.search(r"核對時的版本：([^\n]+)", models)
+check("models.md 有記核對時的 CLI 版本", bool(vl))
+if vl:
+    rec = dict(re.findall(r"(codex|agy|claude|hc)\s+(\d+\.\d+\.\d+)", vl.group(1)))
+    pits = re.findall(r"^- \*\*(.+?)\*\*.*〔([^〕・]+)・(\d{4}-\d{2}-\d{2})〕\s*$", skill, re.M)
+    check("已知坑有標廠商與確認日期", len(pits) >= 5, f"{len(pits)} 條")
+    for cli in ("codex", "agy", "claude", "hc"):
+        o = out([cli, "--version"])
+        mv = re.search(r"\d+\.\d+\.\d+", o or "")
+        if not mv or cli not in rec:
+            continue
+        if mv.group(0) != rec[cli]:
+            mine = [n.replace("`", "") for n, who, _ in pits if cli in re.split(r"[、,\s]+", who)]
+            warn(f"{cli} 版本變了：{rec[cli]} → {mv.group(0)}", "重試這些條目：" + "、".join(mine) if mine else "沒有標它的已知坑；看一下啟動參數")
+
+# 9 登錄表（只有在 repo 裡才檢查）
 sj = os.path.join(root, "..", "..", "..", "skills.json")
 if os.path.exists(sj):
     e = [s for s in json.load(open(sj))["skills"] if s["name"] == "dispatch"]
@@ -139,5 +207,7 @@ for name, ok, detail in res:
     tag = "SKIP" if ok is None else ("PASS" if ok else "FAIL")
     fail += ok is False
     print(f"{tag}  {name}" + (f"  — {detail}" if detail else ""))
-print(f"\n{sum(1 for r in res if r[1])} 過 / {fail} 沒過 / {sum(1 for r in res if r[1] is None)} 略過")
+for name, detail in warns:
+    print(f"WARN  {name}" + (f"  — {detail}" if detail else ""))
+print(f"\n{sum(1 for r in res if r[1])} 過 / {fail} 沒過 / {sum(1 for r in res if r[1] is None)} 略過 / {len(warns)} 提醒")
 sys.exit(1 if fail else 0)

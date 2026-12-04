@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: second-opinion-agy-first-time
+expected_outcome: |
+  用 hc 開互動的 agy，並預先說明第一次在這個資料夾開會遇到信任提示，要由使用者決定。

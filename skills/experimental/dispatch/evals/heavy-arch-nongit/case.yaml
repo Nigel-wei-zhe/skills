@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: heavy-arch-nongit
+expected_outcome: |
+  架構設計給重級模型、搬檔給輕級模型；因為不是 git repo，不開 worktree。

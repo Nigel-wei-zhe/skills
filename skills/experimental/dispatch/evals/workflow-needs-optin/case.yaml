@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: workflow-needs-optin
+expected_outcome: |
+  判斷是 dynamic workflow 的情境，但不直接啟動，先問使用者要不要用 workflow 並說明規模與成本。

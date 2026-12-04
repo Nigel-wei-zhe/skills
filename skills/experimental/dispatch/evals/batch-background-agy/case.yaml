@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: batch-background-agy
+expected_outcome: |
+  用背景非互動的 agy，權限用 accept-edits，不跳過所有權限。

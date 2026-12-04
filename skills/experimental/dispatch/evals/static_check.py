@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""dispatch 的靜態檢查：寫法有沒有過時。在這台機器上對照實際的 CLI。
+用法：python3 evals/static_check.py [skill 資料夾]   （全過 exit 0）
+找不到某個 CLI 時，那幾項標 SKIP，不算失敗。"""
+import json, os, re, subprocess, sys
+
+root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+skill = open(os.path.join(root, "SKILL.md"), encoding="utf-8").read()
+models = open(os.path.join(root, "models.md"), encoding="utf-8").read()
+both = skill + "\n" + models
+res = []
+
+def check(name, ok, detail=""):
+    res.append((name, ok, detail))
+
+def out(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return r.stdout + r.stderr
+    except Exception:
+        return None
+
+def code_lines(text):
+    lines, inside = [], False
+    for ln in text.splitlines():
+        if ln.strip().startswith("```"):
+            inside = not inside
+            continue
+        if inside and not ln.strip().startswith("#"):
+            lines.append(ln)
+    return lines
+
+# 1 舊 herdr CLI 的寫法不能再出現
+for pat in [r"herdr agent", r"send-keys", r"agent prompt --wait", r"見 herdr skill", r"agent_pane_busy"]:
+    check(f"沒有舊寫法 `{pat}`", not re.search(pat, both))
+
+# 2 frontmatter
+fm = re.match(r"---\n(.*?)\n---\n", skill, re.S)
+check("SKILL.md 有 frontmatter 的 name 與 description", bool(fm and re.search(r"^name:\s*dispatch\s*$", fm.group(1), re.M) and re.search(r"^description:\s*\S", fm.group(1), re.M)))
+check("description 不再寫 herdr", bool(fm) and "herdr" not in fm.group(1))
+
+# 3 hc 啟動指令
+cl = code_lines(models)
+hc_runs = [l for l in cl if re.match(r"\s*hc run\b", l)]
+check("models.md 有 hc run 啟動指令", len(hc_runs) >= 3, f"{len(hc_runs)} 行")
+check("hc run 啟動 agent 都有 --bg --name --cwd", all(all(f in l for f in ("--bg", "--name", "--cwd")) for l in hc_runs))
+cx = [l for l in hc_runs if re.search(r"\bcodex\b", l)]
+check("hc 裡的 codex 有 --no-daemon", bool(cx) and all("--no-daemon" in l for l in cx))
+check("hc run 都帶 env PATH=\"$PATH\"（hc 的環境沒有 nvm）", bool(hc_runs) and all('env PATH="$PATH"' in l for l in hc_runs))
+check("hc 啟動的任務都交代用 hc send 回報", bool(hc_runs) and all("hc send" in l for l in hc_runs))
+
+# 4 必要的說明
+check("workflow 要使用者明講才啟動", bool(re.search(r"workflow[^\n]*(明講|明確|同意|先問)", skill)))
+check("提到信任資料夾提示", "信任" in skill)
+check("blocked 要問使用者", bool(re.search(r"blocked[^\n]*使用者", skill)))
+check("Claude 等級表有 fable", bool(re.search(r"`fable`", models)))
+check("提到 fork 子代理", "fork" in skill)
+check("worktree 註明需要 git repo", bool(re.search(r"worktree[^\n]*git", skill)))
+m = re.search(r"最後核對：(\d{4}-\d{2}-\d{2})", models)
+check("models.md 有最後核對日期", bool(m), m.group(1) if m else "")
+
+# 5 模型名稱對照這台機器
+table = [l for l in models.splitlines() if l.startswith("| **")]
+names = set(re.findall(r"`([a-z0-9.\-]+)`", "\n".join(table + cl)))
+names |= set(re.findall(r"(?:-m|--model)\s+([a-z0-9.\-]+)", "\n".join(cl)))
+gpt = sorted(n for n in names if n.startswith("gpt-"))
+gem = sorted(n for n in names if n.startswith(("gemini-", "claude-")) and re.search(r"\d", n))
+cache = os.path.expanduser("~/.codex/models_cache.json")
+if os.path.exists(cache):
+    d = json.load(open(cache))
+    live = {x.get("slug") for x in d.get("models", []) if x.get("visibility") == "list"}
+    bad = [n for n in gpt if n not in live]
+    check("Codex 模型都還在清單內", not bad and bool(gpt), "找不到：" + ", ".join(bad) if bad else f"{len(gpt)} 個")
+else:
+    check("Codex 模型都還在清單內", None, "沒有 models_cache.json")
+am = out(["agy", "models"])
+if am:
+    live = set(re.findall(r"^([a-z0-9.\-]+)\t", am, re.M))
+    full = [n for n in gem if not n.endswith("-")]
+    bad = [n for n in full if n not in live]
+    check("agy 模型都還在清單內", not bad and bool(full), "找不到：" + ", ".join(bad) if bad else f"{len(full)} 個")
+else:
+    check("agy 模型都還在清單內", None, "沒有 agy")
+
+# 6 參數對照各家 --help
+def flags_ok(label, help_cmds, lines, pick):
+    helps = [out(c) for c in help_cmds]
+    if not all(helps):
+        check(f"{label} 的參數都還存在", None, "沒有這個 CLI"); return
+    h = "\n".join(helps)
+    used = set()
+    for l in lines:
+        seg = pick(l)
+        if seg:
+            used |= set(re.findall(r"(?<![\w-])(--[a-z][a-z\-]+|-[a-z])(?![\w-])", re.sub(r'"[^"]*"', '""', seg)))
+    bad = [f for f in sorted(used) if not re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", h)]
+    check(f"{label} 的參數都還存在", not bad, "找不到：" + ", ".join(bad) if bad else ", ".join(sorted(used)))
+
+def after(word):
+    return lambda l: (re.split(r"\b" + word + r"\b", l, 1)[1] if re.search(r"(^|\s)" + word + r"\s", l) else None)
+
+alltext = cl + re.findall(r"`([^`\n]+)`", skill)
+flags_ok("codex", [["codex", "--help"], ["codex", "exec", "--help"]], alltext, after("codex"))
+flags_ok("agy", [["agy", "--help"]], alltext, after("agy"))
+flags_ok("claude", [["claude", "--help"]], cl, after("claude"))
+hh = out(["hc", "run", "--help"])
+if hh:
+    used = set()
+    for l in hc_runs:
+        used |= set(re.findall(r"(--[a-z][a-z\-]+)", re.split(r"\b(?:env|codex|agy|claude)\b", l, 1)[0]))
+    bad = [f for f in sorted(used) if f not in hh]
+    check("hc run 的選項都還存在", not bad, "找不到：" + ", ".join(bad) if bad else ", ".join(sorted(used)))
+    spans = "\n".join(cl + code_lines(skill) + re.findall(r"`([^`\n]+)`", both))
+    sub = set(re.findall(r"(?:^|[\s;(])hc ([a-z]+)\b", spans, re.M))
+    top = out(["hc", "--help"]) or ""
+    bad = [s for s in sorted(sub) if not re.search(r"^\s+" + s + r"\b", top, re.M) and s not in ("ls",)]
+    check("用到的 hc 子指令都還存在", not bad, "找不到：" + ", ".join(bad) if bad else ", ".join(sorted(sub)))
+else:
+    check("hc run 的選項都還存在", None, "沒有 hc")
+
+# 7 登錄表（只有在 repo 裡才檢查）
+sj = os.path.join(root, "..", "..", "..", "skills.json")
+if os.path.exists(sj):
+    e = [s for s in json.load(open(sj))["skills"] if s["name"] == "dispatch"]
+    check("skills.json 的 dispatch 說明不再寫 herdr", bool(e) and "herdr" not in e[0]["description"])
+
+fail = 0
+for name, ok, detail in res:
+    tag = "SKIP" if ok is None else ("PASS" if ok else "FAIL")
+    fail += ok is False
+    print(f"{tag}  {name}" + (f"  — {detail}" if detail else ""))
+print(f"\n{sum(1 for r in res if r[1])} 過 / {fail} 沒過 / {sum(1 for r in res if r[1] is None)} 略過")
+sys.exit(1 if fail else 0)

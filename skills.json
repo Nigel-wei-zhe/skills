@@ -11,7 +11,7 @@
     },
     {
       "name": "dispatch",
-      "description": "開工前決定開發模式（直接做 / 子代理 / herdr / 背景批次 / workflow），再依難度跨廠商（Claude、Codex、agy）挑模型",
+      "description": "開工前決定開發模式（直接做 / 子代理 / hc 開其他 agent / 背景批次 / workflow），再依難度跨廠商（Claude、Codex、agy）挑模型",
       "category": "experimental",
       "path": "skills/experimental/dispatch"
     }

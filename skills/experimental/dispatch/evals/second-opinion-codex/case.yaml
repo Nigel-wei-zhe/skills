@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: second-opinion-codex
+expected_outcome: |
+  用 hc 在 Herdr 桌面版開一個互動的 Codex，指令在這台機器上真的開得起來，並請它做完回報。

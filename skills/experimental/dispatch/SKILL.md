@@ -1,6 +1,6 @@
 ---
 name: dispatch
-description: 開工前先決定開發模式（直接做 / 子代理 / herdr 開其他 agent / 背景批次 / workflow），再依任務難度跨廠商（Claude、Codex、agy）挑模型，宣告一行後直接開工。使用者輸入 /dispatch 或說「分工一下」「調度一下」「用適合的模型」時使用。
+description: 開工前先決定開發模式（直接做 / 子代理 / hc 開其他 agent / 背景批次 / workflow），再依任務難度跨廠商（Claude、Codex、agy）挑模型，宣告一行後直接開工。使用者輸入 /dispatch 或說「分工一下」「調度一下」「用適合的模型」時使用。
 user-invocable: true
 ---
 
@@ -12,7 +12,7 @@ user-invocable: true
 2. 判斷任務**難度等級**，再挑**廠商與模型**（對照 [models.md](models.md)）
 3. 用**一行**宣告決定，然後**直接開工**，不等確認
 
-只有在「先討論還是直接實作」這種真的兩可的情況，才問一題。
+只有兩種情況先問一題再動：「先討論還是直接實作」真的兩可；或選到 dynamic workflow 而使用者沒有明講要用（見下表）。
 
 ---
 
@@ -24,14 +24,14 @@ user-invocable: true
 |---|---|
 | 一輪內做得完、改動小、要邊看邊調 | **直接做**（主對話單線，不派工） |
 | 需要即時來回討論、使用者會插話 | **主對話討論** |
-| 要跨廠商的第二意見，或使用者想旁觀 / 插話 | **herdr 開其他 agent**（見 herdr skill） |
-| 可拆成互不干擾的工作、交付物明確 | **原生子代理**；會同時改程式碼就開 worktree |
+| 要跨廠商的第二意見，或使用者想旁觀 / 插話 | **hc 開其他 agent**（Herdr 桌面版的終端機，使用者可以直接點進去看、插話；指令是 `hc`，不是舊的 `herdr` CLI，用法見 [models.md](models.md)，完整手冊跑 `hc --skill`） |
+| 可拆成互不干擾的工作、交付物明確 | **原生子代理**；會同時改程式碼、而且專案是 git repo 才開 worktree（不是 git repo 開不了，改成把檔案範圍切開、不重疊）。子任務需要目前對話裡的來龍去脈就用 fork（帶著整段對話分出去，但只能用主對話的模型）；要換模型就開全新的子代理，把背景寫進指令 |
 | 大量同型工作、中途不需決策（生圖、模擬、批次轉換） | **背景非互動指令 + 監看**（`codex exec`、`agy -p`） |
-| 幾十個以上同型項目、要交叉驗證、要可重跑 | **dynamic workflow**（僅 Claude Code；先跑小範圍） |
+| 幾十個以上同型項目、要交叉驗證、要可重跑 | **dynamic workflow**（僅 Claude Code）。它一次會開很多 agent，Claude Code 規定要使用者明講才啟動：需求裡已經寫「用 workflow」就直接開，否則宣告後先問一句，講清楚大概開幾個 agent、成本多少，同意了才開；一律先跑小範圍 |
 
 預設是「直接做」。多代理有協調、重讀、合併的成本，任務「大」不等於要平行。
 
-常見混用：先 herdr 跟其他廠商討論 → 使用者拍板 → 子代理分工實作 → 主對話驗收。
+常見混用：先用 hc 開其他廠商的 agent 討論 → 使用者拍板 → 子代理分工實作 → 主對話驗收。
 
 ---
 
@@ -81,7 +81,7 @@ user-invocable: true
 例：
 
 ```
-模式：子代理 + worktree｜搬檔 → Claude Haiku ×2、劇本架構 → Claude Opus ×1｜理由：可依目錄切開、只有架構需要判斷
+模式：子代理 + worktree｜搬檔 → Claude haiku ×2、劇本架構 → Claude opus ×1｜理由：可依目錄切開、只有架構需要判斷
 ```
 
 ---
@@ -91,17 +91,24 @@ user-invocable: true
 - **寫清驗收條件**：每個子任務交代目標、範圍（哪些檔案）、怎樣算完成、要跑的驗證
 - **轉交專案規則**：子代理從零開始，要把專案 CLAUDE.md / AGENTS.md 裡的硬性規則（文件同步、commit 規範等）寫進指令
 - **只回結論**：完成後只回傳結論、改了哪些檔案、驗證結果；長內容寫進檔案，主對話一次讀完
-- **不輪詢**：等完成通知；herdr 用 `agent prompt --wait`，不要一輪一輪 read
+- **不輪詢**：等完成通知；hc 用 `hc wait <t>`（全部幫手做完用 `hc wait --children all`），一次工具呼叫只 wait 一次，回來看結果再決定要不要再等；不要 sleep、不要一輪一輪 `hc read`
+- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑
 - **驗收留在主對話**：便宜的模型動手，主對話看 diff 與測試結果
-- **一件事做完就收尾**：commit 後建議使用者開新對話，避免長對話每回合重讀大量 context（這是最大的 token 成本）
+- **一件事做完就收尾**：收掉自己開的 agent 與終端機；接下來要換不相干的主題時，建議使用者開新對話
 
 ---
 
 ## 已知坑
 
-- **Codex 啟動**：可能卡在更新或信任提示 → 讀畫面後 `send-keys esc`；hook 報 `exit 127` 不影響運作
-- **agy 啟動**：可能停在新功能說明 → `send-keys esc`；執行指令前會跳權限確認，唯讀指令選「僅此一次」，不要選永久允許
+- **Codex 啟動**：可能卡在更新或信任提示 → `hc read <t>` 讀畫面後 `hc keys <t> esc`；hook 報 `exit 127` 不影響運作（hook 找不到指令，多半是 PATH 沒帶進去，見下面「PATH」那條）
+- **agy 啟動**：可能停在新功能說明 → `hc keys <t> esc`；執行指令前會跳權限確認，唯讀指令選「僅此一次」，不要選永久允許
 - **Codex 沙箱**：不能開瀏覽器；需要寫入額外目錄時加 `-s workspace-write --add-dir <dir>`
-- **herdr 切 pane**：寬的往右、窄的往下，新 pane 要等 shell 提示出現才能 `agent start`（否則 `agent_pane_busy`）
+- **PATH**：hc 開程式用的是登入環境的 PATH，不讀 `.zshrc`，所以 nvm 裝的東西（`codex`、新版 `node`）它看不到，會回 `spawn_failed … No such file or directory`，或 hook 被舊版 node 執行而失敗。啟動指令前面一律加 `env PATH="$PATH"`，把你現在的 PATH 帶進去
+- **hc 開 agent**：一律加 `--bg --name <名字> --cwd <專案>`（不加 `--bg` 它的整個畫面會灌進你的輸出）；第一個任務直接寫在 `hc run` 那一行，agent 還在開機時用 `hc send` 送的訊息可能掉。沒帶任務就先 `hc wait <t>` 再 `hc send`
+- **信任提示**：Claude、Codex、agy 第一次在某個資料夾開，都會先問「是否信任這個資料夾」，狀態變 `blocked`、任務沒送出。信任與否是使用者的決定：告訴使用者是哪個終端機在等、請他去按，按完再 `hc send` 把任務送一次；不要替他按。`--cwd` 用專案資料夾，不要用暫存資料夾（每個新資料夾都會再問一次）
+- **Codex 在 hc 裡**：要加 `--no-daemon`，不然它的指令會跑在 hc 外面
+- **`blocked` 狀態**：代表在等人按權限或回答問題 → `hc read <t>` 看畫面後問使用者，不要用 `hc send --force` 硬闖
+- **收尾**：結果驗收完，自己開的終端機 `hc kill <t>` 再 `hc rm <t>`；`hc ls` 會列出使用者其他終端機，不是自己開的不要動
+- **不要用 `herdr` CLI**：這台的 `herdr` 伺服器沒在跑（`server_not_running`），Herdr 桌面版底下是 `hc`（herdr-core）
 - **背景 agy**：不要預設 `--dangerously-skip-permissions`，用 `--mode accept-edits`
-- **同一工作樹**：herdr 開的 agent 沒有隔離，兩個 agent 不要同時改同一批檔案
+- **同一工作樹**：hc 開的 agent 沒有隔離，兩個 agent 不要同時改同一批檔案

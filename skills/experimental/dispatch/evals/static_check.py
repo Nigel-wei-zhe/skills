@@ -54,9 +54,10 @@ if w is None:
 else:
     miss = re.findall(r"MISSING:(\w+)", w)
     check("hc 的環境找得到 codex／agy／claude", not miss, ("找不到：" + ", ".join(miss) + "（把載入搬進 ~/.zprofile 後 hc server restart --fresh）") if miss else w.strip().splitlines()[-1])
-rest = [l for l in hc_runs if l not in cx]
-check("hc 啟動的 Claude／agy 任務交代用 hc send 回報", bool(rest) and all("hc send" in l for l in rest))
-check("Codex 的任務不叫它 hc send（沙箱連不到 hc）", bool(cx) and not any("hc send" in l for l in cx) and "Operation not permitted" in skill)
+cla = [l for l in hc_runs if re.search(r"\bclaude\b", l)]
+oth = [l for l in hc_runs if l not in cla]
+check("hc 啟動的 Claude 任務交代用 hc send 回報", bool(cla) and all("hc send" in l for l in cla))
+check("Codex／agy 的任務不叫它 hc send（沙箱、權限詢問）", bool(oth) and not any("hc send" in l for l in oth) and "Operation not permitted" in skill)
 
 # 4 必要的說明
 check("workflow 要使用者明講才啟動", bool(re.search(r"workflow[^\n]*(明講|明確|同意|先問)", skill)))

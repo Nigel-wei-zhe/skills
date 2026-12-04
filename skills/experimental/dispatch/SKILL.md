@@ -92,7 +92,7 @@ user-invocable: true
 - **轉交專案規則**：子代理從零開始，要把專案 CLAUDE.md / AGENTS.md 裡的硬性規則（文件同步、commit 規範等）寫進指令
 - **只回結論**：完成後只回傳結論、改了哪些檔案、驗證結果；長內容寫進檔案，主對話一次讀完
 - **不輪詢**：等完成通知；hc 用 `hc wait <t>`（全部幫手做完用 `hc wait --children all`），一次工具呼叫只 wait 一次，回來看結果再決定要不要再等；不要 sleep、不要一輪一輪 `hc read`
-- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑。**Codex 例外**：它的沙箱連不到 hc（`hc send` 會回 `Operation not permitted`），不要叫它回報，改成請它把結論寫在最後一則回覆（長內容寫進專案裡的檔案），你用 `hc wait <t>` 等它停、再 `hc read <t>` 讀結果
+- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑。**Codex 與 agy 例外**：Codex 的沙箱連不到 hc（`hc send` 會回 `Operation not permitted`）；agy 執行 `hc send` 前會跳權限詢問、狀態變 `blocked`，要使用者去按。這兩家都不要叫它回報，改成請它把結論寫在最後一則回覆（長內容寫進專案裡的檔案），你用 `hc wait <t>` 等它停、再 `hc read <t>` 讀結果
 - **驗收留在主對話**：便宜的模型動手，主對話看 diff 與測試結果
 - **一件事做完就收尾**：收掉自己開的 agent 與終端機；接下來要換不相干的主題時，建議使用者開新對話
 

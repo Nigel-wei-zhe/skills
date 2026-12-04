@@ -46,8 +46,17 @@ check("models.md 有 hc run 啟動指令", len(hc_runs) >= 3, f"{len(hc_runs)} �
 check("hc run 啟動 agent 都有 --bg --name --cwd", all(all(f in l for f in ("--bg", "--name", "--cwd")) for l in hc_runs))
 cx = [l for l in hc_runs if re.search(r"\bcodex\b", l)]
 check("hc 裡的 codex 有 --no-daemon", bool(cx) and all("--no-daemon" in l for l in cx))
-check("hc run 都帶 env PATH=\"$PATH\"（hc 的環境沒有 nvm）", bool(hc_runs) and all('env PATH="$PATH"' in l for l in hc_runs))
-check("hc 啟動的任務都交代用 hc send 回報", bool(hc_runs) and all("hc send" in l for l in hc_runs))
+check("hc run 沒有用 env PATH=… 硬帶環境", bool(hc_runs) and not any("env PATH=" in l for l in hc_runs))
+check("SKILL.md 說明 spawn_failed 要修登入環境", "spawn_failed" in skill and ".zprofile" in skill)
+w = out(["hc", "exec", "for c in codex agy claude; do command -v $c >/dev/null || echo MISSING:$c; done; node -v"])
+if w is None:
+    check("hc 的環境找得到 codex／agy／claude", None, "沒有 hc")
+else:
+    miss = re.findall(r"MISSING:(\w+)", w)
+    check("hc 的環境找得到 codex／agy／claude", not miss, ("找不到：" + ", ".join(miss) + "（把載入搬進 ~/.zprofile 後 hc server restart --fresh）") if miss else w.strip().splitlines()[-1])
+rest = [l for l in hc_runs if l not in cx]
+check("hc 啟動的 Claude／agy 任務交代用 hc send 回報", bool(rest) and all("hc send" in l for l in rest))
+check("Codex 的任務不叫它 hc send（沙箱連不到 hc）", bool(cx) and not any("hc send" in l for l in cx) and "Operation not permitted" in skill)
 
 # 4 必要的說明
 check("workflow 要使用者明講才啟動", bool(re.search(r"workflow[^\n]*(明講|明確|同意|先問)", skill)))

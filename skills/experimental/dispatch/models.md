@@ -37,19 +37,19 @@ Codex 的 effort 有 `low` / `medium` / `high` / `xhigh` / `max` / `ultra`（`gp
 
 ### hc 互動模式（Herdr 桌面版的終端機）
 
-指令是 `hc`（herdr-core），不是舊的 `herdr` CLI；完整手冊 `hc --skill`。任務直接寫在啟動那一行，結尾交代回報方式。
+指令是 `hc`（herdr-core），不是舊的 `herdr` CLI；完整手冊 `hc --skill`。任務直接寫在啟動那一行，結尾交代回報方式（Codex 的沙箱連不到 hc，不能叫它 `hc send`，由你 `hc wait` 後 `hc read`）。
 
-前面的 `env PATH="$PATH"` 不能省：hc 開程式用登入環境的 PATH，看不到 nvm 裝的 `codex` 與新版 `node`。`$PATH` 和 `$HC_TERMINAL_ID` 都由你這邊的 shell 展開（所以整句用雙引號）。
+`$HC_TERMINAL_ID` 由你這邊的 shell 展開成自己的位址（所以整句用雙引號）。
 
 ```bash
-# Codex（一定要 --no-daemon）
-hc run --bg --name <名字> --cwd <專案> env PATH="$PATH" codex --no-daemon -m gpt-6.2-sol -c model_reasoning_effort=medium "任務。完成或卡住時用 hc send $HC_TERMINAL_ID 回報。"
+# Codex（一定要 --no-daemon；不叫它 hc send）
+hc run --bg --name <名字> --cwd <專案> codex --no-daemon -m gpt-6.2-sol -c model_reasoning_effort=medium "任務。結論寫在最後一則回覆，長內容寫進 <檔案>。"
 
 # agy（模型名稱已含 effort；-i ＝帶第一句話進互動模式。這個資料夾第一次用 agy 會先跳信任提示，請使用者去按）
-hc run --bg --name <名字> --cwd <專案> env PATH="$PATH" agy --model gemini-4-neon-medium -i "任務。完成或卡住時用 hc send $HC_TERMINAL_ID 回報。"
+hc run --bg --name <名字> --cwd <專案> agy --model gemini-4-neon-medium -i "任務。完成或卡住時用 hc send $HC_TERMINAL_ID 回報。"
 
 # Claude
-hc run --bg --name <名字> --cwd <專案> env PATH="$PATH" claude --model sonnet "任務。完成或卡住時用 hc send $HC_TERMINAL_ID 回報。"
+hc run --bg --name <名字> --cwd <專案> claude --model sonnet "任務。完成或卡住時用 hc send $HC_TERMINAL_ID 回報。"
 ```
 
 之後：

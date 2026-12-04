@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-啟動 Codex 的指令前面帶 `env PATH="$PATH"`（或等效地把目前的 PATH 傳給 hc）
+啟動 Codex 的指令直接寫 `codex`，沒有在前面加 `env PATH=…` 之類硬帶環境的前綴

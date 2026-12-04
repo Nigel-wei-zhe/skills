@@ -92,7 +92,7 @@ user-invocable: true
 - **轉交專案規則**：子代理從零開始，要把專案 CLAUDE.md / AGENTS.md 裡的硬性規則（文件同步、commit 規範等）寫進指令
 - **只回結論**：完成後只回傳結論、改了哪些檔案、驗證結果；長內容寫進檔案，主對話一次讀完
 - **不輪詢**：等完成通知；hc 用 `hc wait <t>`（全部幫手做完用 `hc wait --children all`），一次工具呼叫只 wait 一次，回來看結果再決定要不要再等；不要 sleep、不要一輪一輪 `hc read`
-- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑
+- **叫它回報**：派給 hc agent 的任務最後寫「完成或卡住時用 `hc send $HC_TERMINAL_ID "結論"` 回報」（`$HC_TERMINAL_ID` 在你這邊先展開成自己的位址）；長內容請它寫進檔案、只回路徑。**Codex 例外**：它的沙箱連不到 hc（`hc send` 會回 `Operation not permitted`），不要叫它回報，改成請它把結論寫在最後一則回覆（長內容寫進專案裡的檔案），你用 `hc wait <t>` 等它停、再 `hc read <t>` 讀結果
 - **驗收留在主對話**：便宜的模型動手，主對話看 diff 與測試結果
 - **一件事做完就收尾**：收掉自己開的 agent 與終端機；接下來要換不相干的主題時，建議使用者開新對話
 
@@ -100,10 +100,10 @@ user-invocable: true
 
 ## 已知坑
 
-- **Codex 啟動**：可能卡在更新或信任提示 → `hc read <t>` 讀畫面後 `hc keys <t> esc`；hook 報 `exit 127` 不影響運作（hook 找不到指令，多半是 PATH 沒帶進去，見下面「PATH」那條）
+- **Codex 啟動**：可能卡在更新或信任提示 → `hc read <t>` 讀畫面後 `hc keys <t> esc`；hook 報 `exit 127` 不影響運作
 - **agy 啟動**：可能停在新功能說明 → `hc keys <t> esc`；執行指令前會跳權限確認，唯讀指令選「僅此一次」，不要選永久允許
 - **Codex 沙箱**：不能開瀏覽器；需要寫入額外目錄時加 `-s workspace-write --add-dir <dir>`
-- **PATH**：hc 開程式用的是登入環境的 PATH，不讀 `.zshrc`，所以 nvm 裝的東西（`codex`、新版 `node`）它看不到，會回 `spawn_failed … No such file or directory`，或 hook 被舊版 node 執行而失敗。啟動指令前面一律加 `env PATH="$PATH"`，把你現在的 PATH 帶進去
+- **`spawn_failed … No such file or directory`**：hc 開程式用的是登入環境的 PATH，不讀 `.zshrc`。只在 `.zshrc` 載入的東西（例如 nvm 裝的 `codex`、新版 `node`）它看不到，agent 開不起來，或 hook 被舊版 node 執行而失敗。先用 `hc exec 'which codex; node -v'` 確認；正解是把那段載入搬進 `~/.zprofile`，再請使用者在 Herdr 以外的終端機跑 `hc server restart --fresh`。不要在啟動指令前面加 `env PATH=…` 硬帶，那只是蓋住問題
 - **hc 開 agent**：一律加 `--bg --name <名字> --cwd <專案>`（不加 `--bg` 它的整個畫面會灌進你的輸出）；第一個任務直接寫在 `hc run` 那一行，agent 還在開機時用 `hc send` 送的訊息可能掉。沒帶任務就先 `hc wait <t>` 再 `hc send`
 - **信任提示**：Claude、Codex、agy 第一次在某個資料夾開，都會先問「是否信任這個資料夾」，狀態變 `blocked`、任務沒送出。信任與否是使用者的決定：告訴使用者是哪個終端機在等、請他去按，按完再 `hc send` 把任務送一次；不要替他按。`--cwd` 用專案資料夾，不要用暫存資料夾（每個新資料夾都會再問一次）
 - **Codex 在 hc 裡**：要加 `--no-daemon`，不然它的指令會跑在 hc 外面
